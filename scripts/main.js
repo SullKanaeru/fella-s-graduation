@@ -414,6 +414,7 @@
             this.brushGain = brush.g;
 
             this.ready = true;
+            this.attachLoopGains();
             this.preloadBuffer("assets/audio/sound/slingshot.mp3", (buf) =>
               this.analyzeSlingshot(buf),
             );
@@ -422,6 +423,9 @@
             this.preloadBuffer("assets/audio/sound/firework.mp3");
             this.preloadBuffer("assets/audio/sound/wind-blow.mp3");
             this.updateButton();
+            if (typeof unlockAndRetryStoryAudio === "function") {
+              unlockAndRetryStoryAudio();
+            }
           }
           if (
             this.ctx &&
@@ -517,6 +521,25 @@
             if (typeof resumeStoryAudio === "function") resumeStoryAudio();
           }
           this.updateButton();
+        },
+
+        attachLoopGains() {
+          if (!this.ctx || !this.master) return;
+          const bindGain = (aud, initVol = 0) => {
+            if (!aud || aud._gainNode) return;
+            try {
+              const src = this.ctx.createMediaElementSource(aud);
+              const g = this.ctx.createGain();
+              g.gain.value = initVol;
+              src.connect(g);
+              g.connect(this.master);
+              aud._gainNode = g;
+              aud._vol = initVol;
+              aud.volume = 1;
+            } catch (_) {}
+          };
+          loopAudios.forEach((a) => bindGain(a, 0));
+          bindGain(bgmAudio, 0.36);
         },
 
         updateButton() {
@@ -982,7 +1005,7 @@
           }
           this.brushGain.gain.setTargetAtTime(targetBrush, now, 0.08);
 
-          // 3b. External Ambient Loops (8 track terhubung ke seluruh babak & cutscene)
+          // 3b. External Ambient Loops (dikendalikan lewat Web Audio GainNode agar volume akurat di iPhone/iOS)
           const updateTrack = (aud, targetVol, fadeSpd) => {
             if (
               this.muted ||
@@ -993,16 +1016,31 @@
               if (!aud.paused) aud.pause();
               return;
             }
-            const nextVol = lerp(
-              aud.volume,
-              targetVol,
-              Math.min(1, dt * fadeSpd),
+            const curVol = aud._gainNode ? aud._vol || 0 : aud.volume;
+            const nextVol = Math.max(
+              0,
+              Math.min(1, lerp(curVol, targetVol, Math.min(1, dt * fadeSpd))),
             );
-            aud.volume = Math.max(0, Math.min(1, nextVol));
+            if (aud._gainNode && this.ctx) {
+              aud._vol = nextVol;
+              aud.volume = 1;
+              aud._gainNode.gain.setTargetAtTime(
+                nextVol,
+                this.ctx.currentTime,
+                0.04,
+              );
+            } else {
+              aud.volume = nextVol;
+            }
             if (targetVol > 0.01) {
               if (aud.paused) aud.play().catch(() => {});
-            } else if (aud.volume < 0.012 && !aud.paused) {
-              aud.volume = 0;
+            } else if (nextVol < 0.012 && !aud.paused) {
+              if (aud._gainNode && this.ctx) {
+                aud._vol = 0;
+                aud._gainNode.gain.setValueAtTime(0, this.ctx.currentTime);
+              } else {
+                aud.volume = 0;
+              }
               aud.pause();
             }
           };
@@ -1979,20 +2017,106 @@
         storyAudio = null,
         storyAudioEndedAt = null,
         storyAudioFailed = false,
-        storyPreloadCache = {};
+        storyPendingPlay = null,
+        storyPreloadCache = {},
+        storyRawCache = {},
+        storyBufferCache = {},
+        storyBufSrc = null,
+        storyBufGain = null,
+        storyBufDur = 0,
+        storyBufStartedAt = 0,
+        storyBufOffset = 0,
+        storyBufPaused = false,
+        storyBufEnded = false,
+        storyUnlockDone = false;
+
+      const storyFallbackEl = new Audio();
+      storyFallbackEl.preload = "auto";
 
       function getStoryAudioIdx(actNum, lineIdx) {
         return (actNum - 1) * 2 + lineIdx + 1;
       }
 
+      function decodeStoryBuffer(idx) {
+        if (storyBufferCache[idx] || !SFX.ctx || !storyRawCache[idx]) return;
+        const copy = storyRawCache[idx].slice(0);
+        SFX.ctx
+          .decodeAudioData(copy)
+          .then((decoded) => {
+            storyBufferCache[idx] = decoded;
+          })
+          .catch(() => {});
+      }
+
       function preloadStoryAudio(idx) {
-        if (idx < 1 || idx > 20 || storyPreloadCache[idx]) return;
-        const a = new Audio(`assets/audio/storytelling/${idx}.mp3`);
-        a.preload = "auto";
-        storyPreloadCache[idx] = a;
+        if (idx < 1 || idx > 20) return;
+        if (!storyRawCache[idx] && storyRawCache[idx] !== "pending") {
+          storyRawCache[idx] = "pending";
+          fetch(`assets/audio/storytelling/${idx}.mp3`)
+            .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
+            .then((ab) => {
+              storyRawCache[idx] = ab;
+              decodeStoryBuffer(idx);
+            })
+            .catch(() => {
+              storyRawCache[idx] = null;
+            });
+        } else if (storyRawCache[idx] instanceof ArrayBuffer) {
+          decodeStoryBuffer(idx);
+        }
+        if (!storyPreloadCache[idx]) {
+          const a = new Audio(`assets/audio/storytelling/${idx}.mp3`);
+          a.preload = "auto";
+          storyPreloadCache[idx] = a;
+        }
+      }
+
+      function unlockAndRetryStoryAudio() {
+        if (!storyUnlockDone) {
+          storyUnlockDone = true;
+          try {
+            const p = storyFallbackEl.play();
+            if (p && p.then) {
+              p.then(() => {
+                storyFallbackEl.pause();
+              }).catch(() => {});
+            }
+          } catch (_) {}
+        }
+        for (let k = 1; k <= 20; k++) {
+          if (storyRawCache[k] instanceof ArrayBuffer && !storyBufferCache[k]) {
+            decodeStoryBuffer(k);
+          }
+        }
+        if (
+          storyPendingPlay &&
+          linePhase === "showing" &&
+          !isStoryAudioActive() &&
+          !SFX.muted &&
+          !SFX.bgSuspended &&
+          !document.hidden &&
+          !isPortraitLocked
+        ) {
+          const { actNum, lineIdx } = storyPendingPlay;
+          storyPendingPlay = null;
+          playStoryAudio(actNum, lineIdx);
+        }
       }
 
       function stopStoryAudio() {
+        if (storyBufSrc) {
+          try {
+            storyBufSrc.onended = null;
+            storyBufSrc.stop(0);
+            storyBufSrc.disconnect();
+          } catch (_) {}
+          storyBufSrc = null;
+        }
+        storyBufDur = 0;
+        storyBufStartedAt = 0;
+        storyBufOffset = 0;
+        storyBufPaused = false;
+        storyBufEnded = false;
         if (storyAudio) {
           try {
             storyAudio.pause();
@@ -2004,9 +2128,20 @@
         }
         storyAudioEndedAt = null;
         storyAudioFailed = false;
+        storyPendingPlay = null;
       }
 
       function pauseStoryAudio() {
+        if (storyBufSrc && !storyBufPaused && !storyBufEnded && SFX.ctx) {
+          storyBufOffset += Math.max(0, SFX.ctx.currentTime - storyBufStartedAt);
+          storyBufPaused = true;
+          try {
+            storyBufSrc.onended = null;
+            storyBufSrc.stop(0);
+            storyBufSrc.disconnect();
+          } catch (_) {}
+          storyBufSrc = null;
+        }
         if (storyAudio && !storyAudio.paused) {
           try {
             storyAudio.pause();
@@ -2014,17 +2149,60 @@
         }
       }
 
+      function startStoryBufferPlayback(buf, offset = 0) {
+        if (!SFX.ctx || !SFX.master) return false;
+        if (!storyBufGain) {
+          storyBufGain = SFX.ctx.createGain();
+          storyBufGain.gain.value = 1.0;
+          storyBufGain.connect(SFX.master);
+        }
+        const src = SFX.ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(storyBufGain);
+        storyBufSrc = src;
+        storyBufDur = buf.duration || 0;
+        storyBufOffset = offset;
+        storyBufStartedAt = SFX.ctx.currentTime;
+        storyBufPaused = false;
+        storyBufEnded = false;
+        src.onended = () => {
+          if (storyBufSrc === src && !storyBufPaused) {
+            storyBufEnded = true;
+            if (storyAudioEndedAt === null) {
+              storyAudioEndedAt = lineTimer;
+            }
+          }
+        };
+        try {
+          src.start(0, Math.min(offset, Math.max(0, storyBufDur - 0.02)));
+          return true;
+        } catch (_) {
+          storyBufSrc = null;
+          return false;
+        }
+      }
+
       function resumeStoryAudio() {
         if (
-          storyAudio &&
-          storyAudio.paused &&
-          !storyAudio.ended &&
-          !SFX.muted &&
-          !SFX.bgSuspended &&
-          !document.hidden &&
-          !isPortraitLocked &&
-          linePhase === "showing"
-        ) {
+          SFX.muted ||
+          SFX.bgSuspended ||
+          document.hidden ||
+          isPortraitLocked ||
+          linePhase !== "showing"
+        )
+          return;
+        if (storyPendingPlay && !storyBufSrc && !storyAudio) {
+          const { actNum, lineIdx } = storyPendingPlay;
+          storyPendingPlay = null;
+          playStoryAudio(actNum, lineIdx);
+          return;
+        }
+        const idx = getStoryAudioIdx(act, curLineIdx);
+        if (storyBufPaused && !storyBufEnded && storyBufferCache[idx]) {
+          startStoryBufferPlayback(storyBufferCache[idx], storyBufOffset);
+          return;
+        }
+        if (storyAudio && storyAudio.paused && !storyAudio.ended) {
           storyAudio.volume = 0.96;
           storyAudio.play().catch(() => {});
         }
@@ -2036,11 +2214,29 @@
         if (idx < 1 || idx > 20) return;
         preloadStoryAudio(idx);
         preloadStoryAudio(idx + 1);
-        const a =
-          storyPreloadCache[idx] || new Audio(`assets/audio/storytelling/${idx}.mp3`);
-        storyPreloadCache[idx] = a;
+        preloadStoryAudio(idx + 2);
+
+        if (
+          SFX.muted ||
+          SFX.bgSuspended ||
+          document.hidden ||
+          isPortraitLocked ||
+          !SFX.ready
+        ) {
+          storyPendingPlay = { actNum, lineIdx };
+          return;
+        }
+
+        if (storyBufferCache[idx] && SFX.ctx && SFX.ctx.state === "running") {
+          if (startStoryBufferPlayback(storyBufferCache[idx], 0)) {
+            return;
+          }
+        }
+
+        const a = storyFallbackEl;
+        a.src = `assets/audio/storytelling/${idx}.mp3`;
         a.currentTime = 0;
-        a.volume = 0.96;
+        a.volume = 0.98;
         storyAudio = a;
         storyAudioEndedAt = null;
         storyAudioFailed = false;
@@ -2052,26 +2248,49 @@
         a.onerror = () => {
           if (storyAudio === a) storyAudioFailed = true;
         };
-        if (
-          !SFX.muted &&
-          !SFX.bgSuspended &&
-          !document.hidden &&
-          !isPortraitLocked
-        ) {
-          a.play().catch(() => {
-            storyAudioFailed = true;
-          });
+        a.play().catch(() => {
+          storyAudioFailed = true;
+          storyPendingPlay = { actNum, lineIdx };
+        });
+      }
+
+      function getStoryPlaybackInfo() {
+        if (storyBufSrc || storyBufPaused || storyBufEnded) {
+          const ct = storyBufEnded
+            ? storyBufDur
+            : storyBufPaused
+              ? storyBufOffset
+              : SFX.ctx
+                ? storyBufOffset + Math.max(0, SFX.ctx.currentTime - storyBufStartedAt)
+                : lineTimer;
+          return {
+            hasVoice: !SFX.muted,
+            active: !SFX.muted && !storyBufPaused && !storyBufEnded,
+            ended: storyBufEnded,
+            currentTime: ct,
+            duration: storyBufDur,
+          };
         }
+        if (storyAudio && !storyAudioFailed && !SFX.muted) {
+          return {
+            hasVoice: true,
+            active: !storyAudio.paused && !storyAudio.ended,
+            ended: storyAudio.ended,
+            currentTime: storyAudio.currentTime || 0,
+            duration: storyAudio.duration || 0,
+          };
+        }
+        return {
+          hasVoice: false,
+          active: false,
+          ended: false,
+          currentTime: 0,
+          duration: 0,
+        };
       }
 
       function isStoryAudioActive() {
-        return !!(
-          storyAudio &&
-          !storyAudioFailed &&
-          !SFX.muted &&
-          !storyAudio.paused &&
-          !storyAudio.ended
-        );
+        return getStoryPlaybackInfo().active;
       }
 
       function getActiveStoryLines() {
@@ -2166,11 +2385,21 @@
           return;
         const targetVol = isStoryAudioActive() ? 0.13 : 0.36;
         const speed = isStoryAudioActive() ? 4.5 : 1.6;
-        bgmAudio.volume = lerp(
-          bgmAudio.volume,
-          targetVol,
-          Math.min(1, dt * speed),
-        );
+        const curVol = bgmAudio._gainNode
+          ? bgmAudio._vol || 0.36
+          : bgmAudio.volume;
+        const nextVol = lerp(curVol, targetVol, Math.min(1, dt * speed));
+        if (bgmAudio._gainNode && SFX.ctx) {
+          bgmAudio._vol = nextVol;
+          bgmAudio.volume = 1;
+          bgmAudio._gainNode.gain.setTargetAtTime(
+            nextVol,
+            SFX.ctx.currentTime,
+            0.04,
+          );
+        } else {
+          bgmAudio.volume = nextVol;
+        }
       }
 
       function updateNarrative(dt) {
@@ -2182,8 +2411,9 @@
         if (!curLine) return;
 
         if (linePhase === "showing") {
-          const clock = isStoryAudioActive()
-            ? Math.max(lineTimer, storyAudio.currentTime)
+          const voiceInfo = getStoryPlaybackInfo();
+          const clock = voiceInfo.active
+            ? Math.max(lineTimer, voiceInfo.currentTime)
             : lineTimer;
           for (let i = 0; i < curChunkEls.length; i++) {
             const el = curChunkEls[i];
@@ -2194,12 +2424,12 @@
           }
 
           const fallbackEnd = getLineShowEnd(curLine);
-          const hasVoice = !!(storyAudio && !storyAudioFailed && !SFX.muted);
+          const hasVoice = voiceInfo.hasVoice;
           let readyToAdvance = false;
           let postVoiceRef = fallbackEnd;
 
           if (hasVoice) {
-            if (storyAudio.ended && storyAudioEndedAt === null) {
+            if (voiceInfo.ended && storyAudioEndedAt === null) {
               storyAudioEndedAt = lineTimer;
             }
             if (storyAudioEndedAt !== null) {
@@ -2209,12 +2439,12 @@
                 postVoiceRef = storyAudioEndedAt + breath;
               }
             } else if (
-              isFinite(storyAudio.duration) &&
-              storyAudio.duration > 0 &&
-              lineTimer >= storyAudio.duration + 2.0
+              isFinite(voiceInfo.duration) &&
+              voiceInfo.duration > 0 &&
+              lineTimer >= voiceInfo.duration + 2.0
             ) {
               readyToAdvance = true;
-              postVoiceRef = storyAudio.duration + 2.0;
+              postVoiceRef = voiceInfo.duration + 2.0;
             }
           } else if (lineTimer >= fallbackEnd) {
             readyToAdvance = true;
