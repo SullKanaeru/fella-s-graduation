@@ -102,7 +102,7 @@
         preloadBuffer(src, onDecoded) {
           if (!this.ctx || this.bufCache[src] !== undefined) return;
           this.bufCache[src] = null;
-          fetch(src)
+          fetch(encodeURI(src))
             .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject()))
             .then((ab) => this.ctx.decodeAudioData(ab))
             .then((buf) => {
@@ -170,6 +170,9 @@
             isPortraitLocked
           )
             return;
+          if (this.ctx && this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
           const cached = this.bufCache[src];
           if (cached && this.ctx && this.master) {
             const node = this.ctx.createBufferSource();
@@ -422,6 +425,10 @@
             this.preloadBuffer("assets/audio/sound/water-splash.mp3");
             this.preloadBuffer("assets/audio/sound/firework.mp3");
             this.preloadBuffer("assets/audio/sound/wind-blow.mp3");
+            this.preloadBuffer("assets/audio/sound/folding paper.mp3");
+            this.preloadBuffer("assets/audio/sound/female exhale.mp3");
+            this.preloadBuffer("assets/audio/sound/celestial-chime.mp3");
+            this.preloadBuffer("assets/audio/sound/Swell Pad.mp3");
             this.updateButton();
             if (typeof unlockAndRetryStoryAudio === "function") {
               unlockAndRetryStoryAudio();
@@ -856,6 +863,41 @@
             attack: 0.04,
             decay: 0.7,
           });
+        },
+        bouquetCharge(dur = 2.4) {
+          if (
+            !this.ready ||
+            this.muted ||
+            this.bgSuspended ||
+            document.hidden ||
+            isPortraitLocked ||
+            !this.ctx
+          )
+            return;
+          const now = this.ctx.currentTime;
+          // Riser pusaran energi kelopak menuju ledakan halus
+          this.playNoise(dur, {
+            filterType: "bandpass",
+            freq: 220,
+            endFreq: 2100,
+            q: 2.0,
+            gain: 0.2,
+            attack: dur * 0.72,
+            reverb: true,
+          });
+          // Sub-swell naik dari C3 ke C4 menjelang puncak
+          const osc = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(130.81, now);
+          osc.frequency.exponentialRampToValueAtTime(261.63, now + dur);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.exponentialRampToValueAtTime(0.11, now + dur * 0.88);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.08);
+          osc.connect(g);
+          g.connect(this.master);
+          osc.start(now);
+          osc.stop(now + dur + 0.12);
         },
         bouquetPopup() {
           this.playFile("assets/audio/sound/celestial-chime.mp3", 0.38, null, 3.2);
@@ -11169,22 +11211,30 @@
               }
             }
           } else {
+            const cutCharge =
+              act9Cutscene > 0 ? Math.min(1, act9Cutscene / 2.35) : 0;
             const spinSpd =
-              p.spd + act9Bloom * 1.6 + act9Vortex * 3.8 * act9Dir;
+              p.spd +
+              act9Bloom * 1.6 +
+              act9Vortex * 3.8 * act9Dir +
+              cutCharge * cutCharge * 11.5 * act9Dir;
             p.ang += spinSpd * dt;
-            p.rot += (p.spd * 1.1 + act9Vortex * 4.0) * dt;
+            p.rot +=
+              (p.spd * 1.1 + act9Vortex * 4.0 + cutCharge * 10.0) * dt;
             const shrink = isTransitioning
-              ? Math.max(0.08, 1 - transProg * 0.92)
-              : 1 - act9Tight * 0.45;
+              ? Math.max(0.04, 1 - transProg * 0.96)
+              : act9Cutscene > 0
+                ? Math.max(0.05, 1 - cutCharge * 0.95)
+                : 1 - act9Tight * 0.45;
             const rTarget =
-              p.orbitR * (1 - act9Bloom * 0.22) * Math.max(0.18, shrink);
+              p.orbitR * (1 - act9Bloom * 0.22) * Math.max(0.05, shrink);
             const tx = vx + Math.cos(p.ang) * rTarget;
             const ty = vy + Math.sin(p.ang) * rTarget * 0.72;
-            p.x = lerp(p.x, tx, dt * 7);
-            p.y = lerp(p.y, ty, dt * 7);
+            p.x = lerp(p.x, tx, dt * (act9Cutscene > 0 ? 10 : 7));
+            p.y = lerp(p.y, ty, dt * (act9Cutscene > 0 ? 10 : 7));
             drawScale = Math.max(
-              0.45,
-              0.82 - act9Tight * 0.3 - act9Bloom * 0.15,
+              0.3,
+              0.82 - act9Tight * 0.3 - act9Bloom * 0.15 - cutCharge * 0.28,
             );
           }
 
@@ -11239,10 +11289,40 @@
           }
         }
 
-        // Cutscene Babak 9 -> 10: langit berangsur malam perayaan lalu langsung transisi ke Babak 10
+        // Cutscene Babak 9 -> 10: kelopak berputar kencang ke tengah, energi memuncak, lalu meledak menuju Babak 10
         if (act9Cutscene > 0) {
+          const prevCut9 = act9Cutscene;
           act9Cutscene += dt;
-          const nightT = Math.max(0, Math.min(1, (act9Cutscene - 0.5) / 1.7));
+          const chargeT = Math.min(1, act9Cutscene / 2.35);
+          const nightT = Math.max(0, Math.min(1, (act9Cutscene - 0.4) / 1.8));
+
+          // Inti cahaya berpusar di tengah yang membesar & berpendar menjelang puncak
+          const coreR = (24 + chargeT * chargeT * 78) * exitFade;
+          const cg = ctx.createRadialGradient(vx, vy, 2, vx, vy, coreR);
+          cg.addColorStop(0, `rgba(255, 251, 235, ${(0.35 + chargeT * 0.65) * exitFade})`);
+          cg.addColorStop(0.42, `rgba(254, 240, 138, ${(0.22 + chargeT * 0.55) * exitFade})`);
+          cg.addColorStop(0.75, `rgba(244, 114, 182, ${(0.12 + chargeT * 0.28) * exitFade})`);
+          cg.addColorStop(1, "transparent");
+          ctx.fillStyle = cg;
+          ctx.beginPath();
+          ctx.arc(vx, vy, coreR, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (prevCut9 < 2.32 && act9Cutscene >= 2.32) {
+            shockwaves.push({ x: vx, y: vy, r: 16, a: 0.95 });
+            for (let k = 0; k < 28; k++) {
+              const ang = (k / 28) * Math.PI * 2;
+              const spd = rand(80, 210);
+              stardust.push({
+                x: vx,
+                y: vy,
+                vx: Math.cos(ang) * spd,
+                vy: Math.sin(ang) * spd,
+                a: 1,
+                s: rand(1.8, 3.4),
+              });
+            }
+          }
 
           // Transisi halus langit siang -> malam perayaan berbintang menuju Babak 10
           if (nightT > 0) {
@@ -11282,10 +11362,10 @@
           !isTransitioning
         ) {
           act9Cutscene = 0.01;
-          SFX.roseBloomDone();
+          SFX.bouquetCharge(2.35);
         }
-        if (act9Cutscene >= 2.6 && !isTransitioning) {
-          advanceAct(1200);
+        if (act9Cutscene >= 2.55 && !isTransitioning) {
+          advanceAct(950);
         }
       }
 
