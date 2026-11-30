@@ -12418,7 +12418,7 @@
             try {
               aud.load();
             } catch (_) {}
-            setTimeout(done, 5000);
+            setTimeout(done, 1200);
           });
 
         const waitStoryFetch = (idx) =>
@@ -12469,7 +12469,7 @@
         ).then(markReady);
 
         // Batas aman agar tidak pernah macet di koneksi sangat lambat
-        setTimeout(markReady, 7000);
+        setTimeout(markReady, 4500);
 
         let started = false;
         const startExperience = () => {
