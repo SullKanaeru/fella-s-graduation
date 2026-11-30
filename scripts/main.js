@@ -12212,10 +12212,79 @@ savePhotoBtn.addEventListener("click", () => {
   octx.font = "italic 18px 'Playfair Display', Georgia, serif";
   octx.textAlign = "center";
   octx.fillText("✦  Momen yang diabadikan  ✦", (pw + 36) / 2, ph + 54);
-  const link = document.createElement("a");
-  link.download = "momen-kelulusan.png";
-  link.href = outCanvas.toDataURL("image/png");
-  link.click();
+  const isIOS =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+  const triggerDownload = (url) => {
+    const link = document.createElement("a");
+    link.download = "momen-kelulusan.png";
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const showIOSPreview = (dataUrl) => {
+    const overlay = document.createElement("div");
+    overlay.style.cssText =
+      "position:fixed;inset:0;z-index:99999;background:rgba(10,14,26,0.92);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:14px;";
+    const tip = document.createElement("div");
+    tip.textContent = "Tekan & tahan gambar lalu pilih 'Simpan ke Foto'";
+    tip.style.cssText =
+      "color:#fef08a;font:500 14px/1.4 system-ui,-apple-system,sans-serif;text-align:center;";
+    const img = document.createElement("img");
+    img.src = dataUrl;
+    img.style.cssText =
+      "max-width:88vw;max-height:72vh;border-radius:6px;box-shadow:0 12px 36px rgba(0,0,0,0.55);-webkit-touch-callout:default;";
+    const close = document.createElement("button");
+    close.textContent = "Tutup";
+    close.style.cssText =
+      "padding:8px 22px;border-radius:999px;border:1px solid rgba(255,255,255,0.28);background:rgba(255,255,255,0.12);color:#fff;font:500 14px system-ui,sans-serif;cursor:pointer;";
+    close.onclick = () => overlay.remove();
+    overlay.onclick = (ev) => {
+      if (ev.target === overlay) overlay.remove();
+    };
+    overlay.append(tip, img, close);
+    document.body.appendChild(overlay);
+  };
+
+  if (outCanvas.toBlob) {
+    outCanvas.toBlob(async (blob) => {
+      if (!blob) {
+        if (isIOS) showIOSPreview(outCanvas.toDataURL("image/png"));
+        else triggerDownload(outCanvas.toDataURL("image/png"));
+        return;
+      }
+      if (isIOS && navigator.share && navigator.canShare) {
+        try {
+          const file = new File([blob], "momen-kelulusan.png", {
+            type: "image/png",
+          });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              files: [file],
+              title: "Momen Kelulusan",
+            });
+            return;
+          }
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+      if (isIOS) {
+        showIOSPreview(outCanvas.toDataURL("image/png"));
+      } else {
+        const blobUrl = URL.createObjectURL(blob);
+        triggerDownload(blobUrl);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 4000);
+      }
+    }, "image/png");
+  } else if (isIOS) {
+    showIOSPreview(outCanvas.toDataURL("image/png"));
+  } else {
+    triggerDownload(outCanvas.toDataURL("image/png"));
+  }
 });
 
 resize();
