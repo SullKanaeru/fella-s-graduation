@@ -2443,7 +2443,8 @@ function updateNarrative(dt) {
         storyAudioEndedAt = lineTimer;
       }
       if (storyAudioEndedAt !== null) {
-        const breath = curLineIdx < lines.length - 1 ? 1.1 : 0.75;
+        const breath =
+          curLineIdx < lines.length - 1 ? (act === 10 ? 0.25 : 1.1) : 0.75;
         if (lineTimer >= storyAudioEndedAt + breath) {
           readyToAdvance = true;
           postVoiceRef = storyAudioEndedAt + breath;
@@ -2475,7 +2476,7 @@ function updateNarrative(dt) {
         }
       }
     }
-  } else if (linePhase === "fading" && lineTimer >= 1.8) {
+  } else if (linePhase === "fading" && lineTimer >= (act === 10 ? 0.65 : 1.8)) {
     curLineIdx++;
     linePhase = "showing";
     lineTimer = 0;
