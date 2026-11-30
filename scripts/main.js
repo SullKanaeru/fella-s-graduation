@@ -421,6 +421,8 @@ const SFX = {
       this.preloadBuffer("assets/audio/sound/female exhale.mp3");
       this.preloadBuffer("assets/audio/sound/celestial-chime.mp3");
       this.preloadBuffer("assets/audio/sound/Swell Pad.mp3");
+      this.preloadBuffer("assets/audio/sound/energy-charge.mp3");
+      this.preloadBuffer("assets/audio/sound/energy-burst.mp3");
       this.updateButton();
       if (typeof unlockAndRetryStoryAudio === "function") {
         unlockAndRetryStoryAudio();
@@ -865,16 +867,8 @@ const SFX = {
     )
       return;
     const now = this.ctx.currentTime;
-    // Riser pusaran energi kelopak menuju ledakan halus
-    this.playNoise(dur, {
-      filterType: "bandpass",
-      freq: 220,
-      endFreq: 2100,
-      q: 2.0,
-      gain: 0.2,
-      attack: dur * 0.72,
-      reverb: true,
-    });
+    // SFX energi berkumpul & memuncak menjelang ledakan kelopak
+    this.playFile("assets/audio/sound/energy-charge.mp3", 0.5, null, dur + 0.25);
     // Sub-swell naik dari C3 ke C4 menjelang puncak
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -888,6 +882,9 @@ const SFX = {
     g.connect(this.master);
     osc.start(now);
     osc.stop(now + dur + 0.12);
+  },
+  bouquetBurst() {
+    this.playFile("assets/audio/sound/energy-burst.mp3", 0.56);
   },
   bouquetPopup() {
     this.playFile("assets/audio/sound/celestial-chime.mp3", 0.38, null, 3.2);
@@ -10542,23 +10539,99 @@ function runAct9(dt) {
   }
   ctx.restore();
 
+  // Sinar matahari senja lembut (god-rays) & kunang-kunang cahaya keemasan
+  ctx.save();
+  ctx.globalAlpha = enterFade * exitFade;
+  for (let rIdx = 0; rIdx < 4; rIdx++) {
+    const rx = w * (0.14 + rIdx * 0.24) + Math.sin(totalTime * 0.28 + rIdx) * 24;
+    const rw = 64 + rIdx * 18;
+    const rayG = ctx.createLinearGradient(rx - 55, 0, rx + 95, h * 0.85);
+    rayG.addColorStop(0, `rgba(254, 249, 195, ${0.12 + prog * 0.08})`);
+    rayG.addColorStop(0.55, `rgba(253, 230, 138, ${0.06 + prog * 0.05})`);
+    rayG.addColorStop(1, "transparent");
+    ctx.fillStyle = rayG;
+    ctx.beginPath();
+    ctx.moveTo(rx - rw * 0.6, 0);
+    ctx.lineTo(rx + rw * 0.6, 0);
+    ctx.lineTo(rx + rw * 1.45 + 110, h * 0.88);
+    ctx.lineTo(rx - rw * 0.35 + 110, h * 0.88);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Bokeh lembut & kunang-kunang cahaya hangat yang melayang di udara
+  for (let b = 0; b < 22; b++) {
+    const bx =
+      ((b * 193.7 + totalTime * (8 + (b % 4) * 4)) % (w + 80)) -
+      40 +
+      Math.sin(totalTime * 0.9 + b * 1.7) * 16;
+    const by =
+      ((b * 137.3 + Math.cos(totalTime * 0.7 + b) * 26) % (h * 0.82)) +
+      h * 0.06;
+    const pulse = 0.45 + 0.55 * Math.sin(totalTime * 2.1 + b * 1.9);
+    const br = b % 3 === 0 ? 11 + (b % 4) * 4 : 2.1 + (b % 3) * 0.9;
+    const isWarmPink = b % 4 === 1;
+    const col = isWarmPink ? "249, 168, 212" : "254, 240, 138";
+    if (b % 3 === 0) {
+      const bg = ctx.createRadialGradient(bx, by, 0, bx, by, br);
+      bg.addColorStop(0, `rgba(${col}, ${0.14 * pulse})`);
+      bg.addColorStop(1, "transparent");
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = `rgba(${col}, ${(0.3 + prog * 0.25) * pulse})`;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
   // Inti cahaya tujuan yang tumbuh semakin terang saat kelopak menyatu
   const coreR =
-    52 + prog * 110 + act9Bloom * 70 + (isTransitioning ? transProg * 140 : 0);
+    56 + prog * 118 + act9Bloom * 75 + (isTransitioning ? transProg * 140 : 0);
   const cg = ctx.createRadialGradient(vx, vy, 4, vx, vy, coreR);
   cg.addColorStop(
     0,
-    `rgba(255, 253, 235, ${Math.min(1, 0.42 + prog * 0.45 + act9Bloom * 0.2) * enterFade})`,
+    `rgba(255, 253, 235, ${Math.min(1, 0.48 + prog * 0.45 + act9Bloom * 0.2) * enterFade})`,
   );
   cg.addColorStop(
-    0.45,
-    `rgba(254, 240, 138, ${(0.22 + prog * 0.26) * enterFade})`,
+    0.4,
+    `rgba(254, 240, 138, ${(0.26 + prog * 0.28) * enterFade})`,
+  );
+  cg.addColorStop(
+    0.72,
+    `rgba(249, 168, 212, ${(0.1 + prog * 0.14) * enterFade})`,
   );
   cg.addColorStop(1, "transparent");
   ctx.fillStyle = cg;
   ctx.beginPath();
   ctx.arc(vx, vy, coreR, 0, Math.PI * 2);
   ctx.fill();
+
+  // Sinar kelopak mandala lembut di belakang titik temu
+  ctx.save();
+  ctx.translate(vx, vy);
+  ctx.rotate(totalTime * (0.18 + prog * 0.35 + act9Vortex * 0.8) * act9Dir);
+  const petalRayCount = 8;
+  for (let pr = 0; pr < petalRayCount; pr++) {
+    ctx.save();
+    ctx.rotate((pr / petalRayCount) * Math.PI * 2);
+    const rayLen = 28 + prog * 34 + act9Bloom * 20;
+    const rg = ctx.createLinearGradient(0, 0, rayLen, 0);
+    rg.addColorStop(0, `rgba(255, 251, 235, ${(0.18 + prog * 0.22) * enterFade * exitFade})`);
+    rg.addColorStop(1, "transparent");
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.moveTo(6, 0);
+    ctx.quadraticCurveTo(rayLen * 0.55, -7 - prog * 4, rayLen, 0);
+    ctx.quadraticCurveTo(rayLen * 0.55, 7 + prog * 4, 6, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
 
   // Deteksi usapan memutar di sekitar titik tengah & radius putaran pemain
   const maxSwirlRef = Math.max(140, Math.min(w, h) * 0.36);
@@ -10595,14 +10668,36 @@ function runAct9(dt) {
     act9Tight = Math.max(0, act9Tight - dt * 0.7);
   }
 
-  // Cincin lembut penanda titik temu & pusaran angin memutar di tengah
+  // Cincin lembut penanda titik temu & cincin bintang berputar di tengah
   const ringBaseR =
     44 + Math.sin(totalTime * 2.2) * 4 - prog * 8 - act9Tight * 14;
-  ctx.strokeStyle = `rgba(255, 251, 235, ${(0.42 + Math.sin(totalTime * 2.5) * 0.1 + prog * 0.35) * enterFade * exitFade})`;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = `rgba(255, 251, 235, ${(0.45 + Math.sin(totalTime * 2.5) * 0.1 + prog * 0.35) * enterFade * exitFade})`;
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.arc(vx, vy, Math.max(18, ringBaseR), 0, Math.PI * 2);
   ctx.stroke();
+
+  ctx.save();
+  ctx.globalAlpha = (0.28 + prog * 0.38) * enterFade * exitFade;
+  const outerHaloR = Math.max(28, ringBaseR * 1.48);
+  ctx.setLineDash([4, 9]);
+  ctx.lineDashOffset = -totalTime * 24 * act9Dir;
+  ctx.strokeStyle = "rgba(254, 240, 138, 0.85)";
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(vx, vy, outerHaloR, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  for (let n = 0; n < 8; n++) {
+    const na = totalTime * (0.45 + prog * 0.65) * act9Dir + (n / 8) * Math.PI * 2;
+    const nx = vx + Math.cos(na) * outerHaloR;
+    const ny = vy + Math.sin(na) * outerHaloR;
+    ctx.fillStyle = n % 2 === 0 ? "#fef08a" : "#fbcfe8";
+    ctx.beginPath();
+    ctx.arc(nx, ny, 1.6 + prog * 0.9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
 
   if (act9Vortex > 0.04) {
     ctx.save();
@@ -10885,39 +10980,79 @@ function runAct9(dt) {
     const chargeT = Math.min(1, act9Cutscene / 2.35);
     const nightT = Math.max(0, Math.min(1, (act9Cutscene - 0.4) / 1.8));
 
+    // Pita energi cahaya berpusar masuk menuju titik tengah (gathering energy)
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    for (let sIdx = 0; sIdx < 6; sIdx++) {
+      const baseA =
+        (sIdx / 6) * Math.PI * 2 +
+        act9Cutscene * (2.6 + chargeT * 5.2) * act9Dir;
+      const outerR = Math.max(18, (1 - chargeT * 0.88) * Math.min(w, h) * 0.42);
+      ctx.strokeStyle =
+        sIdx % 2 === 0
+          ? `rgba(254, 240, 138, ${(0.25 + chargeT * 0.55) * exitFade})`
+          : `rgba(249, 168, 212, ${(0.22 + chargeT * 0.5) * exitFade})`;
+      ctx.lineWidth = (1.6 + chargeT * 2.4) * exitFade;
+      ctx.beginPath();
+      for (let seg = 0; seg <= 14; seg++) {
+        const f = seg / 14;
+        const rSeg = lerp(outerR, 6, f);
+        const aSeg = baseA + f * 1.8 * act9Dir;
+        const px = vx + Math.cos(aSeg) * rSeg;
+        const py = vy + Math.sin(aSeg) * rSeg;
+        if (seg === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+
+    // Cincin kompresi energi yang mengerucut ke pusat
+    for (let cr = 0; cr < 2; cr++) {
+      const phase = (act9Cutscene * 1.45 + cr * 0.5) % 1;
+      const compR = Math.max(8, (1 - phase) * (88 + chargeT * 60));
+      ctx.strokeStyle = `rgba(255, 251, 235, ${Math.sin(phase * Math.PI) * (0.35 + chargeT * 0.45) * exitFade})`;
+      ctx.lineWidth = 1.5 + chargeT * 1.5;
+      ctx.beginPath();
+      ctx.arc(vx, vy, compR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
     // Inti cahaya berpusar di tengah yang membesar & berpendar menjelang puncak
-    const coreR = (24 + chargeT * chargeT * 78) * exitFade;
+    const coreR = (26 + chargeT * chargeT * 96) * exitFade;
     const cg = ctx.createRadialGradient(vx, vy, 2, vx, vy, coreR);
     cg.addColorStop(
       0,
-      `rgba(255, 251, 235, ${(0.35 + chargeT * 0.65) * exitFade})`,
+      `rgba(255, 253, 242, ${(0.45 + chargeT * 0.55) * exitFade})`,
     );
     cg.addColorStop(
-      0.42,
-      `rgba(254, 240, 138, ${(0.22 + chargeT * 0.55) * exitFade})`,
+      0.38,
+      `rgba(254, 240, 138, ${(0.28 + chargeT * 0.58) * exitFade})`,
     );
     cg.addColorStop(
-      0.75,
-      `rgba(244, 114, 182, ${(0.12 + chargeT * 0.28) * exitFade})`,
+      0.72,
+      `rgba(244, 114, 182, ${(0.14 + chargeT * 0.34) * exitFade})`,
     );
     cg.addColorStop(1, "transparent");
     ctx.fillStyle = cg;
     ctx.beginPath();
     ctx.arc(vx, vy, coreR, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
     if (prevCut9 < 2.32 && act9Cutscene >= 2.32) {
-      shockwaves.push({ x: vx, y: vy, r: 16, a: 0.95 });
-      for (let k = 0; k < 28; k++) {
-        const ang = (k / 28) * Math.PI * 2;
-        const spd = rand(80, 210);
+      SFX.bouquetBurst();
+      shockwaves.push({ x: vx, y: vy, r: 16, a: 0.98 });
+      shockwaves.push({ x: vx, y: vy, r: 6, a: 0.72 });
+      for (let k = 0; k < 42; k++) {
+        const ang = (k / 42) * Math.PI * 2 + rand(-0.08, 0.08);
+        const spd = rand(95, 250);
         stardust.push({
           x: vx,
           y: vy,
           vx: Math.cos(ang) * spd,
           vy: Math.sin(ang) * spd,
           a: 1,
-          s: rand(1.8, 3.4),
+          s: rand(1.8, 3.8),
         });
       }
     }
