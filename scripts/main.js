@@ -1170,8 +1170,8 @@
             );
             updateTrack(
               bgmPart4,
-              (actNum === 10 && !bgmPart4Failed ? 0.34 : 0) * bgmDuck,
-              1.6,
+              (actNum === 10 && !bgmPart4Failed ? 0.38 : 0) * bgmDuck,
+              actNum === 10 ? 7.5 : 2.2,
             );
           } else {
             updateTrack(bgmPart1, 0, 2.0);
