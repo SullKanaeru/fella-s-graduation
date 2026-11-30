@@ -913,8 +913,8 @@
 
           const storyDuck =
             typeof isStoryAudioActive === "function" && isStoryAudioActive();
-          const ambDuck = storyDuck ? 0.48 : 1;
-          const bgmDuck = storyDuck ? 0.38 : 1;
+          const ambDuck = storyDuck ? 0.36 : 1;
+          const bgmDuck = storyDuck ? 0.35 : 1;
 
           // 1. Rain loop (Act 1 — meredam/kedap saat karakter sedang berjalan agar langkah & cipratan terdengar jelas)
           const act1Walking =
@@ -922,8 +922,8 @@
           let targetRain = 0;
           let targetRainFreq = 1400;
           if (actNum === 1) {
-            targetRain = (act1Walking ? 0.055 : 0.18) * rainOpacity * ambDuck;
-            targetRainFreq = act1Walking || input.isDown ? 420 : 1450;
+            targetRain = (act1Walking ? 0.015 : 0.045) * rainOpacity * ambDuck;
+            targetRainFreq = act1Walking || input.isDown ? 360 : 950;
           }
           this.rainGain.gain.setTargetAtTime(targetRain, now, 0.16);
           this.rainFilter.frequency.setTargetAtTime(targetRainFreq, now, 0.16);
@@ -1009,7 +1009,7 @@
 
           const rainTarget =
             (actNum === 1
-              ? (act1Walking ? 0.11 : 0.32) * rainOpacity * exitMul
+              ? (act1Walking ? 0.04 : 0.11) * rainOpacity * exitMul
               : 0) * ambDuck;
           const footTarget =
             !isTransitioning &&
