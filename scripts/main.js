@@ -2009,10 +2009,10 @@
               chunks: [
                 {
                   t: 0.02,
-                  text: "Hari ini tidak ada lagi yang perlu ia kejar,",
+                  text: "Hari ini, tidak ada lagi yang perlu ia kejar,",
                 },
                 {
-                  t: 3.68,
+                  t: 3.75,
                   text: "tidak ada lagi tenggat yang menunggunya di ujung malam.",
                 },
               ],
@@ -2021,11 +2021,11 @@
               chunks: [
                 {
                   t: 0.02,
-                  text: "Barangkali warna-warna yang dulu ia simpan masih ada di sana.",
+                  text: "Semua lelah dan ragu itu kini luruh menjadi lega,",
                 },
                 {
-                  t: 5.66,
-                  text: "Kini waktunya berhenti sejenak, menarik napas panjang, dan merayakan semua yang telah ia lalui.",
+                  t: 4.35,
+                  text: "karena setelah langkah sejauh ini, akhirnya tiba juga hari yang paling layak untuk dirayakan.",
                   accent: true,
                   block: true,
                 },
