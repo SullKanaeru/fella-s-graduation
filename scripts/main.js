@@ -29,12 +29,17 @@
       const bgmPart1 = makeLoopAudio("assets/audio/sound/bgm-part1.mp3");
       const bgmPart2 = makeLoopAudio("assets/audio/sound/bgm-part2.mp3");
       const bgmPart3 = makeLoopAudio("assets/audio/sound/bgm-part3.mp3");
+      const bgmPart4 = makeLoopAudio("assets/audio/sound/bgm-part4.mp3");
       let bgmPartsFailed = false;
+      let bgmPart4Failed = false;
       [bgmPart1, bgmPart2, bgmPart3].forEach((b) =>
         b.addEventListener("error", () => {
           bgmPartsFailed = true;
         }),
       );
+      bgmPart4.addEventListener("error", () => {
+        bgmPart4Failed = true;
+      });
       const loopAudios = [
         rainAudio,
         footstepAudio,
@@ -47,6 +52,7 @@
         bgmPart1,
         bgmPart2,
         bgmPart3,
+        bgmPart4,
       ];
       const landscapeLock = document.getElementById("landscape-lock");
       let isPortraitLocked = false;
@@ -1149,6 +1155,7 @@
           // 3c. 3-Phase MP3 BGM Crossfade (Babak 1-4: Promises to Keep -> Babak 5-8: Heartwarming -> Babak 9-10: Eternal Hope)
           const useLayeredBgm =
             !bgmPartsFailed && (!this.hasExternalBgm || this.bgmFailed);
+          const useAct10CheerfulSynth = actNum === 10 && bgmPart4Failed;
           if (useLayeredBgm) {
             updateTrack(bgmPart1, (actNum <= 4 ? 0.28 : 0) * bgmDuck, 1.8);
             updateTrack(
@@ -1156,20 +1163,33 @@
               (actNum >= 5 && actNum <= 8 ? 0.3 : 0) * bgmDuck,
               1.8,
             );
-            updateTrack(bgmPart3, (actNum >= 9 ? 0.32 : 0) * bgmDuck, 1.8);
+            updateTrack(
+              bgmPart3,
+              (actNum === 9 ? 0.32 : 0) * bgmDuck,
+              1.6,
+            );
+            updateTrack(
+              bgmPart4,
+              (actNum === 10 && !bgmPart4Failed ? 0.34 : 0) * bgmDuck,
+              1.6,
+            );
           } else {
             updateTrack(bgmPart1, 0, 2.0);
             updateTrack(bgmPart2, 0, 2.0);
             updateTrack(bgmPart3, 0, 2.0);
+            updateTrack(bgmPart4, 0, 2.0);
           }
 
-          // 4. Adaptive 10-Act Leitmotif BGM (fallback jika file MP3 BGM eksternal gagal dimuat)
+          // 4. Adaptive 10-Act Leitmotif BGM (fallback & musik perayaan ceria Babak 10)
           if (this.lastBgmAct !== actNum) {
             this.lastBgmAct = actNum;
-            this.bgmTimer = 0.3;
+            this.bgmTimer = 0.25;
             this.bgmStep = 0;
           }
-          if ((!this.hasExternalBgm || this.bgmFailed) && !useLayeredBgm) {
+          if (
+            ((!this.hasExternalBgm || this.bgmFailed) && !useLayeredBgm) ||
+            useAct10CheerfulSynth
+          ) {
             this.bgmTimer -= dt;
             if (this.bgmTimer <= 0 && !this.muted) {
               const act8Sunrise = actNum === 8 && act8Cutscene >= 26.9;
@@ -1326,19 +1346,19 @@
                   motif: [659.25, 783.99, 880.0, 1046.5], // E5 G5 A5 C6
                 },
                 10: {
-                  tempo: 1.8,
-                  arpMs: 240,
-                  padGain: 0.056,
-                  noteGain: 0.036,
+                  tempo: 1.45,
+                  arpMs: 145,
+                  padGain: 0.05 * bgmDuck,
+                  noteGain: 0.042 * bgmDuck,
                   octave: 2,
-                  pulse: false,
+                  pulse: true,
                   chords: [
-                    [261.63, 329.63, 392.0, 587.33], // Cmaj9
-                    [196.0, 246.94, 293.66, 440.0], // G6
+                    [261.63, 329.63, 392.0, 523.25], // C mayor ceria
+                    [196.0, 246.94, 293.66, 392.0], // G mayor
+                    [220.0, 261.63, 329.63, 392.0], // Am7
                     [174.61, 220.0, 261.63, 392.0], // Fmaj9
-                    [196.0, 261.63, 293.66, 392.0], // Gsus4
                   ],
-                  motif: [659.25, 523.25, 587.33, 1046.5], // Leitmotif resolusi C mayor
+                  motif: [523.25, 659.25, 783.99, 1046.5], // C5 E5 G5 C6 naik ceria
                 },
               };
 
