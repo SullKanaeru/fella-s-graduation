@@ -410,6 +410,7 @@ const SFX = {
 
       this.ready = true;
       this.attachLoopGains();
+      this.unlockLoopAudios();
       this.preloadBuffer("assets/audio/sound/slingshot.mp3", (buf) =>
         this.analyzeSlingshot(buf),
       );
@@ -541,6 +542,39 @@ const SFX = {
     };
     loopAudios.forEach((a) => bindGain(a, 0));
     bindGain(bgmAudio, 0.36);
+  },
+
+  unlockLoopAudios() {
+    loopAudios.forEach((a) => {
+      if (!a || a._unlocked || a._unlockPending) return;
+      a._unlockPending = true;
+      if (a._gainNode && this.ctx) {
+        a._gainNode.gain.setValueAtTime(a._vol || 0, this.ctx.currentTime);
+      } else {
+        a.volume = a._vol || 0;
+      }
+      try {
+        const p = a.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            a._unlocked = true;
+            a._unlockPending = false;
+            if (!a._targetVol || a._targetVol <= 0.01) {
+              a.pause();
+              try {
+                a.currentTime = 0;
+              } catch (_) {}
+            }
+          }).catch(() => {
+            a._unlockPending = false;
+          });
+        } else {
+          a._unlockPending = false;
+        }
+      } catch (_) {
+        a._unlockPending = false;
+      }
+    });
   },
 
   updateButton() {
@@ -1028,6 +1062,7 @@ const SFX = {
 
     // 3b. External Ambient Loops (dikendalikan lewat Web Audio GainNode agar volume akurat di iPhone/iOS)
     const updateTrack = (aud, targetVol, fadeSpd) => {
+      aud._targetVol = targetVol;
       if (
         this.muted ||
         this.bgSuspended ||
@@ -1050,8 +1085,21 @@ const SFX = {
         aud.volume = nextVol;
       }
       if (targetVol > 0.01) {
-        if (aud.paused) aud.play().catch(() => {});
-      } else if (nextVol < 0.012 && !aud.paused) {
+        if (aud.paused && !aud._playPending && !aud._unlockPending) {
+          aud._playPending = true;
+          const p = aud.play();
+          if (p && typeof p.then === "function") {
+            p.then(() => {
+              aud._unlocked = true;
+              aud._playPending = false;
+            }).catch(() => {
+              aud._playPending = false;
+            });
+          } else {
+            aud._playPending = false;
+          }
+        }
+      } else if (nextVol < 0.012 && !aud.paused && !aud._unlockPending) {
         if (aud._gainNode && this.ctx) {
           aud._vol = 0;
           aud._gainNode.gain.setValueAtTime(0, this.ctx.currentTime);
@@ -1124,6 +1172,24 @@ const SFX = {
       !bgmPartsFailed && (!this.hasExternalBgm || this.bgmFailed);
     const useAct10CheerfulSynth = actNum === 10 && bgmPart4Failed;
     if (useLayeredBgm) {
+      if (actNum >= 4 && !bgmPart2._preloaded && bgmPart2.readyState === 0) {
+        bgmPart2._preloaded = true;
+        try {
+          bgmPart2.load();
+        } catch (_) {}
+      }
+      if (actNum >= 8 && !bgmPart3._preloaded && bgmPart3.readyState === 0) {
+        bgmPart3._preloaded = true;
+        try {
+          bgmPart3.load();
+        } catch (_) {}
+      }
+      if (actNum >= 9 && !bgmPart4._preloaded && bgmPart4.readyState === 0) {
+        bgmPart4._preloaded = true;
+        try {
+          bgmPart4.load();
+        } catch (_) {}
+      }
       updateTrack(bgmPart1, (actNum <= 4 ? 0.28 : 0) * bgmDuck, 1.8);
       updateTrack(
         bgmPart2,
@@ -2441,7 +2507,11 @@ function updateNarrative(dt) {
       }
       if (storyAudioEndedAt !== null) {
         const breath =
-          curLineIdx < lines.length - 1 ? (act === 10 ? 0.25 : 1.1) : 0.75;
+          curLineIdx < lines.length - 1
+            ? act === 2 || act === 10
+              ? 0.25
+              : 1.1
+            : 0.75;
         if (lineTimer >= storyAudioEndedAt + breath) {
           readyToAdvance = true;
           postVoiceRef = storyAudioEndedAt + breath;
@@ -2473,7 +2543,10 @@ function updateNarrative(dt) {
         }
       }
     }
-  } else if (linePhase === "fading" && lineTimer >= (act === 10 ? 0.65 : 1.8)) {
+  } else if (
+    linePhase === "fading" &&
+    lineTimer >= (act === 2 || act === 10 ? 0.65 : 1.8)
+  ) {
     curLineIdx++;
     linePhase = "showing";
     lineTimer = 0;
