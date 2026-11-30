@@ -14,7 +14,7 @@
       const makeLoopAudio = (src) => {
         const a = new Audio(src);
         a.loop = true;
-        a.preload = "auto";
+        a.preload = "none";
         a.volume = 0;
         return a;
       };
@@ -2066,7 +2066,7 @@
         }
         if (!storyPreloadCache[idx]) {
           const a = new Audio(`assets/audio/storytelling/${idx}.mp3`);
-          a.preload = "auto";
+          a.preload = "none";
           storyPreloadCache[idx] = a;
         }
       }
@@ -12434,21 +12434,22 @@
         const tasks = [
           () => waitImg(bqImg),
           () => waitImg(sullkaenImg),
-          () => waitAudio(rainAudio),
-          () => waitAudio(footstepAudio),
-          () => waitAudio(bgmPart1),
           () => waitStoryFetch(sIdx1),
           () => waitStoryFetch(sIdx2),
         ];
 
         let doneCount = 0;
         const updateProg = () => {
-          const pct = Math.min(100, Math.round((doneCount / tasks.length) * 100));
+          const pct = Math.min(
+            100,
+            Math.max(12, Math.round((doneCount / tasks.length) * 100)),
+          );
           if (barEl) barEl.style.width = `${pct}%`;
           if (statusEl && !loaderEl.classList.contains("ready")) {
             statusEl.textContent = `Menyiapkan kisah & suara... ${pct}%`;
           }
         };
+        updateProg();
 
         let readyTriggered = false;
         const markReady = () => {
