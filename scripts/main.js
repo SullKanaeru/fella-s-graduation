@@ -12028,6 +12028,7 @@
 
         if (
           act10FrameProg >= 4.45 &&
+          actTextFinished &&
           !act10PhotoCaptured &&
           !requestPhotoCapture
         ) {
