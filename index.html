@@ -59,6 +59,26 @@
       style="display: none"
     ></audio>
 
+    <div id="app-loader" role="status" aria-live="polite">
+      <div class="loader-inner">
+        <div class="loader-logo-wrap">
+          <img
+            src="assets/images/fella's-grad-logo.png"
+            alt="Fella's Grads"
+            class="loader-logo"
+          />
+        </div>
+        <div class="loader-title">Fella's Grads</div>
+        <div class="loader-bar-wrap">
+          <div class="loader-bar" id="loader-bar"></div>
+        </div>
+        <div class="loader-status" id="loader-status">
+          Menyiapkan kisah &amp; suara... 0%
+        </div>
+        <button type="button" id="loader-start-btn">Mulai Perjalanan</button>
+      </div>
+    </div>
+
     <canvas id="stage"></canvas>
 
     <button type="button" id="audio-btn" aria-label="Toggle Suara">

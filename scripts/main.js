@@ -12387,5 +12387,108 @@
         Number(window.location.hash.replace("#", "")) ||
         1;
       const startAct = Math.max(1, Math.min(maxUnlockedAct, reqAct));
-      jumpToAct(startAct, true);
-      requestAnimationFrame(animate);
+
+      (function bootWithPreloader() {
+        const loaderEl = document.getElementById("app-loader");
+        const barEl = document.getElementById("loader-bar");
+        const statusEl = document.getElementById("loader-status");
+        const startBtn = document.getElementById("loader-start-btn");
+
+        if (!loaderEl) {
+          jumpToAct(startAct, true);
+          requestAnimationFrame(animate);
+          return;
+        }
+
+        const waitImg = (img) =>
+          new Promise((resolve) => {
+            if (!img || (img.complete && img.naturalWidth > 0)) return resolve();
+            img.addEventListener("load", resolve, { once: true });
+            img.addEventListener("error", resolve, { once: true });
+            setTimeout(resolve, 4500);
+          });
+
+        const waitAudio = (aud) =>
+          new Promise((resolve) => {
+            if (!aud || aud.readyState >= 3) return resolve();
+            const done = () => resolve();
+            aud.addEventListener("canplaythrough", done, { once: true });
+            aud.addEventListener("loadeddata", done, { once: true });
+            aud.addEventListener("error", done, { once: true });
+            try {
+              aud.load();
+            } catch (_) {}
+            setTimeout(done, 5000);
+          });
+
+        const waitStoryFetch = (idx) =>
+          fetch(`assets/audio/storytelling/${idx}.mp3`)
+            .then((r) => (r.ok ? r.arrayBuffer() : null))
+            .then((ab) => {
+              if (ab) storyRawCache[idx] = ab;
+            })
+            .catch(() => {});
+
+        const sIdx1 = getStoryAudioIdx(startAct, 0);
+        const sIdx2 = getStoryAudioIdx(startAct, 1);
+        const tasks = [
+          () => waitImg(bqImg),
+          () => waitImg(sullkaenImg),
+          () => waitAudio(rainAudio),
+          () => waitAudio(footstepAudio),
+          () => waitAudio(bgmPart1),
+          () => waitStoryFetch(sIdx1),
+          () => waitStoryFetch(sIdx2),
+        ];
+
+        let doneCount = 0;
+        const updateProg = () => {
+          const pct = Math.min(100, Math.round((doneCount / tasks.length) * 100));
+          if (barEl) barEl.style.width = `${pct}%`;
+          if (statusEl && !loaderEl.classList.contains("ready")) {
+            statusEl.textContent = `Menyiapkan kisah & suara... ${pct}%`;
+          }
+        };
+
+        let readyTriggered = false;
+        const markReady = () => {
+          if (readyTriggered) return;
+          readyTriggered = true;
+          if (barEl) barEl.style.width = "100%";
+          if (statusEl) statusEl.textContent = "Kisah siap dimulai";
+          loaderEl.classList.add("ready");
+        };
+
+        Promise.all(
+          tasks.map((fn) =>
+            fn().finally(() => {
+              doneCount++;
+              updateProg();
+            }),
+          ),
+        ).then(markReady);
+
+        // Batas aman agar tidak pernah macet di koneksi sangat lambat
+        setTimeout(markReady, 7000);
+
+        let started = false;
+        const startExperience = () => {
+          if (started || !readyTriggered) return;
+          started = true;
+          SFX.init();
+          if (typeof unlockAndRetryStoryAudio === "function") {
+            unlockAndRetryStoryAudio();
+          }
+          loaderEl.classList.add("hidden");
+          jumpToAct(startAct, true);
+          requestAnimationFrame(animate);
+        };
+
+        if (startBtn) {
+          startBtn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            startExperience();
+          });
+        }
+        loaderEl.addEventListener("click", startExperience);
+      })();
